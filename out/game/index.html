@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tidebound — a tidal atoll survival game</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #06283a; height: 100%; overflow: hidden;
+    font-family: "Trebuchet MS", Verdana, sans-serif; color: #eaf6ff; }
+  #wrap { position: relative; width: 1280px; height: 800px; margin: 0 auto;
+    top: 50%; transform: translateY(-50%); }
+  canvas { display: block; width: 1280px; height: 800px; border-radius: 10px;
+    box-shadow: 0 0 40px rgba(0,0,0,.6); background: #0b4d6e; cursor: crosshair; }
+  .panel { position: absolute; background: rgba(4, 32, 48, 0.78); border: 1px solid rgba(255,255,255,.22);
+    border-radius: 8px; padding: 8px 10px; font-size: 14px; line-height: 1.35; }
+  #hud { top: 10px; left: 10px; width: 330px; }
+  #hud .row { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
+  #hud .label { width: 62px; font-weight: bold; letter-spacing: .5px; }
+  .bar { flex: 1; height: 14px; background: rgba(255,255,255,.15); border-radius: 7px; overflow: hidden; }
+  .bar > div { height: 100%; border-radius: 7px; transition: width .2s; }
+  #hpFill { background: linear-gradient(90deg, #e5484d, #ff7a59); }
+  #hungerFill { background: linear-gradient(90deg, #f5a623, #ffd166); }
+  #clock { top: 10px; left: 50%; transform: translateX(-50%); text-align: center; min-width: 250px; }
+  #clock b { font-size: 17px; letter-spacing: 1px; }
+  #clock .tide { height: 8px; background: rgba(255,255,255,.15); border-radius: 4px; margin-top: 5px; overflow: hidden; }
+  #clock .tide > div { height: 100%; background: linear-gradient(90deg, #2ec5d3, #1e90ff); }
+  #score { top: 10px; right: 10px; text-align: right; min-width: 170px; }
+  #score b { font-size: 19px; color: #ffd166; }
+  #inv { bottom: 10px; left: 10px; display: flex; gap: 8px; padding: 8px; }
+  .slot { width: 92px; text-align: center; background: rgba(255,255,255,.07);
+    border: 1px solid rgba(255,255,255,.25); border-radius: 6px; padding: 6px 2px 4px; }
+  .slot .ico { font-size: 26px; line-height: 1; }
+  .slot .nm { font-size: 11px; opacity: .85; margin-top: 2px; }
+  .slot .ct { font-size: 19px; font-weight: bold; }
+  .slot .key { font-size: 10px; opacity: .6; }
+  #buildbar { bottom: 10px; right: 10px; width: 300px; }
+  #buildbar .ttl { font-weight: bold; letter-spacing: 1px; margin-bottom: 6px; color: #ffd166; }
+  #buildbar button { display: block; width: 100%; text-align: left; margin: 4px 0; padding: 6px 9px;
+    background: rgba(46, 197, 211, .18); color: #eaf6ff; border: 1px solid rgba(46,197,211,.55);
+    border-radius: 6px; font: inherit; font-size: 13px; cursor: pointer; }
+  #buildbar button:hover { background: rgba(46, 197, 211, .38); }
+  #buildbar button:disabled { opacity: .38; cursor: default; }
+  #log { left: 10px; bottom: 118px; width: 330px; background: transparent; border: none; padding: 0;
+    font-size: 13px; text-shadow: 0 1px 2px #000; pointer-events: none; }
+  #log div { margin: 2px 0; opacity: .92; }
+  #overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(3, 22, 34, 0.72); border-radius: 10px; z-index: 5; text-align: center; }
+  #overlay .card { max-width: 620px; padding: 30px 36px; }
+  #overlay h1 { font-size: 54px; letter-spacing: 6px; color: #ffd166; text-shadow: 0 3px 0 #7a4a00; }
+  #overlay h2 { font-size: 19px; font-weight: normal; color: #9fd8e8; margin: 6px 0 18px; }
+  #overlay p { font-size: 15px; line-height: 1.55; margin: 8px 0; }
+  #overlay .cta { margin-top: 20px; font-size: 18px; font-weight: bold; color: #7df0c0;
+    animation: pulse 1.4s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .45; } }
+  #err { position: absolute; left: 10px; top: 96px; color: #ff8080; font-size: 12px; z-index: 9;
+    max-width: 600px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="1280" height="800"></canvas>
+
+  <div id="hud" class="panel">
+    <div class="row"><span class="label">Health</span><div class="bar"><div id="hpFill"></div></div><span id="hpNum">100</span></div>
+    <div class="row"><span class="label">Hunger</span><div class="bar"><div id="hungerFill"></div></div><span id="hungerNum">100</span></div>
+    <div class="row" style="font-size:13px"><span id="statusLine">On the sand</span></div>
+  </div>
+
+  <div id="clock" class="panel"><b id="dayLabel">Day 1 — Morning</b>
+    <div class="tide"><div id="tideFill"></div></div>
+    <div style="font-size:12px; margin-top:3px"><span id="tideLabel">Tide: low</span> &nbsp;·&nbsp; <span id="surgeLabel"></span></div>
+  </div>
+
+  <div id="score" class="panel">TIDE SCORE<br><b id="scoreNum">0</b><br>
+    <span style="font-size:12px">Gathered <span id="gatheredNum">0</span> · Built <span id="builtNum">0</span></span>
+  </div>
+
+  <div id="log"></div>
+
+  <div id="inv" class="panel">
+    <div class="slot"><div class="ico">🐚</div><div class="nm">Shells</div><div class="ct" id="ct-shell">0</div><div class="key">gather</div></div>
+    <div class="slot"><div class="ico">🐟</div><div class="nm">Fish</div><div class="ct" id="ct-fish">0</div><div class="key">1 = eat (+25)</div></div>
+    <div class="slot"><div class="ico">🪵</div><div class="nm">Driftwood</div><div class="ct" id="ct-wood">0</div><div class="key">gather</div></div>
+    <div class="slot"><div class="ico">🔥</div><div class="nm">Torch</div><div class="ct" id="ct-torch">0</div><div class="key">L = light</div></div>
+    <div class="slot"><div class="ico">🍢</div><div class="nm">Cooked fish</div><div class="ct" id="ct-cooked">0</div><div class="key">2 = eat (+45)</div></div>
+  </div>
+
+  <div id="buildbar" class="panel">
+    <div class="ttl">⚒ BUILD &amp; CRAFT</div>
+    <button id="btn-hut">🏠 Stilt hut — 5 driftwood <span style="opacity:.6">[H]</span></button>
+    <button id="btn-raft">🛶 Raft — 4 wood + 2 shells <span style="opacity:.6">[R]</span></button>
+    <button id="btn-fire">🔥 Campfire — 2 driftwood <span style="opacity:.6">[F]</span></button>
+    <button id="btn-torch">🕯️ Torch — 1 wood + 1 shell <span style="opacity:.6">[T]</span></button>
+    <button id="btn-cook">🍢 Cook a fish — 1 fish, near fire <span style="opacity:.6">[C]</span></button>
+  </div>
+
+  <div id="overlay"><div class="card" id="overlayCard"></div></div>
+  <div id="err"></div>
+</div>
+<script src="src/rng.js"></script>
+<script src="src/world.js"></script>
+<script src="src/player.js"></script>
+<script src="src/threats.js"></script>
+<script src="src/render.js"></script>
+<script src="src/input.js"></script>
+<script src="src/shots.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
